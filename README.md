@@ -49,3 +49,40 @@
 | 3 | [docs/03-openapi.yaml](docs/03-openapi.yaml) | OpenAPI 3.1.0 契約 | 完成（已通過語法驗證） |
 | 4 | [docs/04-architecture-data-model.md](docs/04-architecture-data-model.md) | 分層架構、Request Flow、Data Model、追蹤例子 | 完成 |
 | 5 | [docs/05-ai-collaboration.md](docs/05-ai-collaboration.md) | AI 協作與修正紀錄 | 完成 |
+
+## 實作（implementation 分支）
+> `main` 分支只有設計文件，是作業繳交的版本。這一節與程式碼只存在於 `implementation` 分支。
+
+依設計文件實作的後端第一版：FastAPI + SQLAlchemy，辨識使用模擬辨識元件（`MockRecognitionClient`）。
+
+| 層 | 檔案 |
+|---|---|
+| Router | `app/routers.py` |
+| Service（BR-02～BR-11） | `app/services.py` |
+| Repository | `app/repositories.py` |
+| 資料表 | `app/models.py` |
+| 辨識元件介面與模擬實作 | `app/recognition.py` |
+| 錯誤格式 | `app/errors.py` |
+
+### 本機執行
+```bash
+python -m venv .venv
+.venv\Scripts\activate        # macOS／Linux：source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+python -m uvicorn app.main:app --reload
+```
+開啟 http://127.0.0.1:8000/docs 可以看到 Swagger UI。預設使用 SQLite（`pikmin_demo.db`）；設定 `DATABASE_URL` 可改用 PostgreSQL。
+
+模擬辨識情境用環境變數 `MOCK_RECOGNITION_SCENARIO` 切換：`with_pending`（預設）、`all_accepted`、`failed`。
+
+### 測試
+```bash
+python -m pytest -q
+```
+- `tests/test_scans.py`、`test_review.py`、`test_advice.py`：每條 Acceptance Criteria 至少一個測試，測試名稱標示 AC 編號。
+- `tests/test_contract.py`：實際回應必須符合 `docs/03-openapi.yaml` 的 Schema，且實作的路徑與契約完全一致。
+
+### 與設計文件的差異
+- 新增 `GET /health`，供部署檢查使用，不在 API 契約中。
+- 上傳同時有多種錯誤時，設計未定義順序；實作採「張數 → 格式 → 大小」。
+- 檔案格式以檔案開頭的位元組判斷是否為 PNG／JPEG，而不是相信 Client 宣告的類型。
