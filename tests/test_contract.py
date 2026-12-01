@@ -45,6 +45,11 @@ def test_responses_match_schemas(client, create_scan, use_scenario):
     advice = client.get(f"/scans/{scan['scanId']}/advice")
     assert_matches("Advice", advice.json())
 
+    protected = create_scan(MockScenario.WITH_PROTECTED)
+    protected_advice = client.get(f"/scans/{protected['scanId']}/advice").json()
+    assert protected_advice["protectedItems"]
+    assert_matches("Advice", protected_advice)
+
 
 @pytest.mark.parametrize(
     "request_kwargs",

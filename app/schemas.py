@@ -19,6 +19,7 @@ class DecorTypeOut(ApiModel):
     decor_type_id: str
     name: str
     location_category: str
+    is_protected: bool
 
 
 class DetectionOut(ApiModel):
@@ -72,8 +73,17 @@ class FeedPriorityItemOut(ApiModel):
     reason: str
 
 
+class ProtectedItemOut(ApiModel):
+    detection_id: uuid.UUID
+    order: int
+    color: PikminColor
+    decor_type: DecorTypeOut
+    reason: str
+
+
 class AdviceOut(ApiModel):
     scan_id: uuid.UUID
     total_decor_types: int
     release_candidates: list[ReleaseCandidateOut]
     feed_priority: list[FeedPriorityItemOut]
+    protected_items: list[ProtectedItemOut]

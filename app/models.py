@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint, Uuid
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -22,6 +22,9 @@ class DecorType(Base):
     decor_type_id: Mapped[str] = mapped_column(String(3), primary_key=True)
     name: Mapped[str] = mapped_column(String(50), nullable=False)
     location_category: Mapped[str] = mapped_column(String(50), nullable=False)
+    # BR-12：活動限定、稀有或難以再取得的飾品，一律不建議放生。
+    is_protected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    protect_reason: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
 
 class Scan(Base):

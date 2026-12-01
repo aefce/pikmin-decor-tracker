@@ -54,7 +54,12 @@ def test_ac_02_1_get_scan_lists_detections_in_order(create_scan):
     assert [d["order"] for d in scan["detections"]] == list(range(1, 10))
     first = by_order(scan, 1)
     assert first["color"] == "red"
-    assert first["decorType"] == {"decorTypeId": "D01", "name": "咖啡杯", "locationCategory": "咖啡廳"}
+    assert first["decorType"] == {
+        "decorTypeId": "D01",
+        "name": "咖啡杯",
+        "locationCategory": "咖啡廳",
+        "isProtected": False,
+    }
     assert first["reviewStatus"] == "auto_accepted"
     assert by_order(scan, 5)["decorType"] is None
 

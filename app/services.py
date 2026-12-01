@@ -150,11 +150,18 @@ class FeedPriorityItem:
 
 
 @dataclass(frozen=True)
+class ProtectedItem:
+    detection: models.Detection
+    reason: str
+
+
+@dataclass(frozen=True)
 class Advice:
     scan_id: uuid.UUID
     total_decor_types: int
     release_candidates: list[ReleaseCandidate]
     feed_priority: list[FeedPriorityItem]
+    protected_items: list[ProtectedItem]
 
 
 class AdviceService:
@@ -181,17 +188,29 @@ class AdviceService:
             )
 
         effective = self.detections.list_effective(scan_id)  # BR-06，已依 order 排序
-        total = self.decor_types.count_all()
+        total = self.decor_types.count_collectible()
+        protected = [d for d in effective if d.decor_type is not None and d.decor_type.is_protected]
+        normal = [d for d in effective if d not in protected]
         return Advice(
             scan_id=scan_id,
             total_decor_types=total,
-            release_candidates=self._release_candidates(effective),
-            feed_priority=self._feed_priority(effective, total),
+            release_candidates=self._release_candidates(normal),
+            feed_priority=self._feed_priority(normal, total),
+            protected_items=[
+                ProtectedItem(
+                    detection=d,
+                    reason=f"{d.decor_type.name}：{d.decor_type.protect_reason or '受保護飾品'}，不建議放生。",
+                )
+                for d in protected
+            ],
         )
 
     @staticmethod
     def _release_candidates(effective: list[models.Detection]) -> list[ReleaseCandidate]:
-        """BR-01 以飾品種類 × 顏色分組；BR-08 保留 order 最小者；BR-09 無飾品不放生。"""
+        """BR-01 以飾品種類 × 顏色分組；BR-08 保留 order 最小者；BR-09 無飾品不放生。
+
+        傳入的資料已排除受保護飾品（BR-12）。
+        """
         decorated = [d for d in effective if d.decor_type_id is not None]
         key = lambda d: (d.decor_type_id, d.color)  # noqa: E731
         candidates: list[ReleaseCandidate] = []

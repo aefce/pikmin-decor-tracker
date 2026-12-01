@@ -83,6 +83,7 @@ python -m pytest -q
 - `tests/test_contract.py`：實際回應必須符合 `docs/03-openapi.yaml` 的 Schema，且實作的路徑與契約完全一致。
 
 ### 與設計文件的差異
+- **新增 BR-12 受保護飾品**（依遊戲研究加入）：活動限定、稀有等難以再取得的飾品，即使重複也不列入放生；也不算進 `totalDecorTypes`。`DecorType` 多了 `isProtected`，`Advice` 多了 `protectedItems`（`docs/03-openapi.yaml` 已在本分支更新）。模擬情境 `with_protected` 示範這條規則。
 - 新增 `GET /health`，供部署檢查使用，不在 API 契約中。
 - 上傳同時有多種錯誤時，設計未定義順序；實作採「張數 → 格式 → 大小」。
 - 檔案格式以檔案開頭的位元組判斷是否為 PNG／JPEG，而不是相信 Client 宣告的類型。

@@ -40,11 +40,19 @@ _SAMPLE_RESULTS = (
 )
 
 
+# with_protected 情境額外加入的兩隻：帶有受保護飾品（D06 活動貼紙）的紅色皮克敏。
+_PROTECTED_EXTRA = (
+    RecognizedPikmin(10, "red", "D06", 0.96),
+    RecognizedPikmin(11, "red", "D06", 0.95),
+)
+
+
 class MockScenario:
     WITH_PENDING = "with_pending"
     ALL_ACCEPTED = "all_accepted"
+    WITH_PROTECTED = "with_protected"
     FAILED = "failed"
-    ALL = (WITH_PENDING, ALL_ACCEPTED, FAILED)
+    ALL = (WITH_PENDING, ALL_ACCEPTED, WITH_PROTECTED, FAILED)
 
 
 class MockRecognitionClient:
@@ -57,8 +65,10 @@ class MockRecognitionClient:
         if self.scenario == MockScenario.FAILED:
             raise RecognitionError("模擬辨識失敗")
         results = list(_SAMPLE_RESULTS)
-        if self.scenario == MockScenario.ALL_ACCEPTED:
+        if self.scenario in (MockScenario.ALL_ACCEPTED, MockScenario.WITH_PROTECTED):
             results[6] = RecognizedPikmin(7, "blue", "D01", 0.95)
+        if self.scenario == MockScenario.WITH_PROTECTED:
+            results.extend(_PROTECTED_EXTRA)
         return results
 
 

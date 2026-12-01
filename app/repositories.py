@@ -71,8 +71,10 @@ class DecorTypeRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def count_all(self) -> int:
-        return self.db.scalar(select(func.count()).select_from(models.DecorType)) or 0
+    def count_collectible(self) -> int:
+        """可正常取得的飾品種類數（不含受保護），用來計算 missingDecorCount。"""
+        stmt = select(func.count()).select_from(models.DecorType).where(models.DecorType.is_protected.is_(False))
+        return self.db.scalar(stmt) or 0
 
     def ids(self) -> set[str]:
         return set(self.db.scalars(select(models.DecorType.decor_type_id)))
@@ -80,8 +82,8 @@ class DecorTypeRepository:
     def ensure_seed(self) -> None:
         existing = self.ids()
         missing = [
-            models.DecorType(decor_type_id=i, name=n, location_category=c)
-            for i, n, c in DECOR_TYPE_SEED
+            models.DecorType(decor_type_id=i, name=n, location_category=c, is_protected=p, protect_reason=r)
+            for i, n, c, p, r in DECOR_TYPE_SEED
             if i not in existing
         ]
         if missing:

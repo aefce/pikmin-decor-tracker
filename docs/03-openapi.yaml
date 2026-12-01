@@ -285,7 +285,7 @@ components:
     DecorType:
       type: object
       description: 系統內建的飾品種類（唯讀參考資料）。
-      required: [decorTypeId, name, locationCategory]
+      required: [decorTypeId, name, locationCategory, isProtected]
       properties:
         decorTypeId:
           type: string
@@ -298,6 +298,9 @@ components:
           type: string
           description: 取得這種飾品的地點類別。
           examples: [咖啡廳]
+        isProtected:
+          type: boolean
+          description: 活動限定、稀有或難以再取得的飾品，一律不建議放生（BR-12）。
 
     CreateScanRequest:
       type: object
@@ -385,7 +388,7 @@ components:
 
     Advice:
       type: object
-      required: [scanId, totalDecorTypes, releaseCandidates, feedPriority]
+      required: [scanId, totalDecorTypes, releaseCandidates, feedPriority, protectedItems]
       properties:
         scanId:
           type: string
@@ -393,7 +396,12 @@ components:
         totalDecorTypes:
           type: integer
           minimum: 1
-          description: 系統內建的飾品種類總數，用來計算 missingDecorCount。
+          description: 系統內建、可正常取得（不含受保護）的飾品種類總數，用來計算 missingDecorCount。
+        protectedItems:
+          type: array
+          description: 帶有受保護飾品的皮克敏，一律不列入放生候選（BR-12），依 order 排序。
+          items:
+            $ref: '#/components/schemas/ProtectedItem'
         releaseCandidates:
           type: array
           description: 放生候選，依 order 排序（BR-08、BR-09）。
@@ -423,6 +431,23 @@ components:
           type: integer
           minimum: 1
           description: 同一收集鍵中被保留的那隻的 order。
+        reason:
+          type: string
+
+    ProtectedItem:
+      type: object
+      required: [detectionId, order, color, decorType, reason]
+      properties:
+        detectionId:
+          type: string
+          format: uuid
+        order:
+          type: integer
+          minimum: 1
+        color:
+          $ref: '#/components/schemas/PikminColor'
+        decorType:
+          $ref: '#/components/schemas/DecorType'
         reason:
           type: string
 

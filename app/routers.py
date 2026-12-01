@@ -34,7 +34,12 @@ def _detection_out(d: models.Detection) -> schemas.DetectionOut:
 
 
 def _decor_out(t: models.DecorType) -> schemas.DecorTypeOut:
-    return schemas.DecorTypeOut(decor_type_id=t.decor_type_id, name=t.name, location_category=t.location_category)
+    return schemas.DecorTypeOut(
+        decor_type_id=t.decor_type_id,
+        name=t.name,
+        location_category=t.location_category,
+        is_protected=t.is_protected,
+    )
 
 
 def _run_recognition(scan_id: uuid.UUID, screenshots: list[bytes], recognizer: RecognitionClient) -> None:
@@ -121,5 +126,15 @@ def get_advice(scanId: str, db: Session = Depends(get_db)):
                 reason=f.reason,
             )
             for f in advice.feed_priority
+        ],
+        protected_items=[
+            schemas.ProtectedItemOut(
+                detection_id=p.detection.detection_id,
+                order=p.detection.order_no,
+                color=p.detection.color,
+                decor_type=_decor_out(p.detection.decor_type),
+                reason=p.reason,
+            )
+            for p in advice.protected_items
         ],
     )

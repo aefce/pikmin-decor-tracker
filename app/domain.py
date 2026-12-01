@@ -38,11 +38,13 @@ class ReviewStatus:
 # BR-06：只有這兩種狀態參與建議計算。
 EFFECTIVE_REVIEW_STATUSES = (ReviewStatus.AUTO_ACCEPTED, ReviewStatus.CONFIRMED)
 
-# 系統內建的飾品種類（模擬資料，與 Requirements 第 9 節相同）。
+# 系統內建的飾品種類（模擬資料）：(id, 名稱, 地點類別, 是否受保護, 保護理由)。
+# D01–D05 與 Requirements 第 9 節相同；D06 示範 BR-12 受保護飾品（活動限定）。
 DECOR_TYPE_SEED = (
-    ("D01", "咖啡杯", "咖啡廳"),
-    ("D02", "郵票", "郵局"),
-    ("D03", "四葉草", "公園"),
-    ("D04", "車票", "車站"),
-    ("D05", "壽司", "餐廳"),
+    ("D01", "咖啡杯", "咖啡廳", False, None),
+    ("D02", "郵票", "郵局", False, None),
+    ("D03", "四葉草", "公園", False, None),
+    ("D04", "車票", "車站", False, None),
+    ("D05", "壽司", "餐廳", False, None),
+    ("D06", "活動貼紙", "活動限定", True, "活動限定飾品，之後很難再取得"),
 )

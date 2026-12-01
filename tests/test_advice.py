@@ -80,6 +80,18 @@ def test_ac_04_6_failed_or_processing_scan_is_not_ready(client, create_scan):
     assert res.json()["details"] == [{"field": "status", "issue": "processing"}]
 
 
+def test_br_12_protected_decor_is_never_released(client, create_scan):
+    scan = create_scan(MockScenario.WITH_PROTECTED)
+    advice = _advice(client, scan).json()
+    # 兩隻紅色活動貼紙重複，但受保護，不列入放生，也不影響其他規則。
+    assert [c["order"] for c in advice["releaseCandidates"]] == [2, 3]
+    assert [p["order"] for p in advice["protectedItems"]] == [10, 11]
+    assert advice["protectedItems"][0]["reason"] == "活動貼紙：活動限定飾品，之後很難再取得，不建議放生。"
+    # 受保護飾品不算進可收集的種類，紅色仍然缺 4 種。
+    assert advice["totalDecorTypes"] == 5
+    assert advice["feedPriority"][0] == {**advice["feedPriority"][0], "order": 5, "missingDecorCount": 4}
+
+
 def test_unknown_scan_advice_returns_404(client):
     res = client.get(f"/scans/{uuid.uuid4()}/advice")
     assert res.status_code == 404
