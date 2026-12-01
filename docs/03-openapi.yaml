@@ -1,0 +1,542 @@
+openapi: 3.1.0
+info:
+  title: Pikmin Decor Tracker API
+  version: 0.1.0
+  summary: 皮克敏飾品收集小幫手（Design Only，尚未實作）
+  description: |
+    上傳皮克敏清單截圖，辨識每隻皮克敏的顏色與飾品，產生放生建議與培養建議。
+    粉絲自製課程作業，與 Nintendo、Niantic 無關；不連線遊戲、不讀取或修改遊戲資料。
+
+    需求與規則見 01-requirements.md，API 設計理由見 02-api-design.md。
+servers:
+  - url: http://localhost:8000
+    description: 本機開發（尚未實作）
+tags:
+  - name: Scans
+    description: 掃描與辨識結果
+  - name: Advice
+    description: 放生與培養建議
+
+paths:
+  /scans:
+    post:
+      tags: [Scans]
+      operationId: createScan
+      summary: 上傳截圖，建立一次掃描（FR-01）
+      description: |
+        辨識在背景進行，因此回 202 Accepted，並以 Location header 指向這次掃描。
+        限制：1–20 張 PNG 或 JPEG，每張不超過 5 MB（BR-02）。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateScanRequest'
+            encoding:
+              screenshots:
+                contentType: image/png, image/jpeg
+      responses:
+        '202':
+          description: 已收下截圖，開始辨識。
+          headers:
+            Location:
+              description: 這次掃描的網址，用來查詢進度。
+              schema:
+                type: string
+                example: /scans/3f2b8c1e-7a4d-4c55-9b0e-2d7f1a9c6e10
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scan'
+              example:
+                scanId: 3f2b8c1e-7a4d-4c55-9b0e-2d7f1a9c6e10
+                status: processing
+                screenshotCount: 4
+                pendingCount: 0
+                createdAt: '2026-12-02T09:30:00+08:00'
+        '400':
+          $ref: '#/components/responses/InvalidScreenshotCount'
+        '413':
+          $ref: '#/components/responses/ScreenshotTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedScreenshotType'
+
+  /scans/{scanId}:
+    parameters:
+      - $ref: '#/components/parameters/ScanId'
+    get:
+      tags: [Scans]
+      operationId: getScan
+      summary: 查詢掃描狀態與所有辨識結果（FR-02）
+      description: status 為 processing 或 failed 時，detections 為空陣列。detections 依 order 由小到大排序。
+      responses:
+        '200':
+          description: 掃描狀態與辨識結果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScanDetail'
+              example:
+                scanId: 3f2b8c1e-7a4d-4c55-9b0e-2d7f1a9c6e10
+                status: needs_review
+                screenshotCount: 4
+                pendingCount: 1
+                createdAt: '2026-12-02T09:30:00+08:00'
+                detections:
+                  - detectionId: 11111111-0000-4000-8000-000000000001
+                    order: 1
+                    color: red
+                    decorType: { decorTypeId: D01, name: 咖啡杯, locationCategory: 咖啡廳 }
+                    confidence: 0.97
+                    reviewStatus: auto_accepted
+                  - detectionId: 11111111-0000-4000-8000-000000000005
+                    order: 5
+                    color: red
+                    decorType: null
+                    confidence: 0.98
+                    reviewStatus: auto_accepted
+                  - detectionId: 11111111-0000-4000-8000-000000000007
+                    order: 7
+                    color: blue
+                    decorType: { decorTypeId: D01, name: 咖啡杯, locationCategory: 咖啡廳 }
+                    confidence: 0.72
+                    reviewStatus: pending
+        '404':
+          $ref: '#/components/responses/ScanNotFound'
+
+  /scans/{scanId}/detections/{detectionId}:
+    parameters:
+      - $ref: '#/components/parameters/ScanId'
+      - $ref: '#/components/parameters/DetectionId'
+    patch:
+      tags: [Scans]
+      operationId: reviewDetection
+      summary: 確認一筆待確認的辨識結果（FR-03）
+      description: 只有 reviewStatus 為 pending 的結果可以確認，而且只能確認一次（BR-04）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewDetectionRequest'
+            example:
+              reviewStatus: confirmed
+      responses:
+        '200':
+          description: 更新後的辨識結果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detection'
+              example:
+                detectionId: 11111111-0000-4000-8000-000000000007
+                order: 7
+                color: blue
+                decorType: { decorTypeId: D01, name: 咖啡杯, locationCategory: 咖啡廳 }
+                confidence: 0.72
+                reviewStatus: confirmed
+        '400':
+          $ref: '#/components/responses/InvalidReviewStatus'
+        '404':
+          description: 掃描或辨識結果不存在。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                scanNotFound:
+                  value:
+                    code: SCAN_NOT_FOUND
+                    message: 找不到這次掃描。
+                    details: []
+                detectionNotFound:
+                  value:
+                    code: DETECTION_NOT_FOUND
+                    message: 這次掃描中找不到這筆辨識結果。
+                    details: []
+        '409':
+          description: 這筆結果不是 pending，不能再確認（BR-04）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: DETECTION_ALREADY_REVIEWED
+                message: 這筆辨識結果目前是 auto_accepted，只有 pending 的結果可以確認。
+                details:
+                  - field: reviewStatus
+                    issue: auto_accepted
+
+  /scans/{scanId}/advice:
+    parameters:
+      - $ref: '#/components/parameters/ScanId'
+    get:
+      tags: [Advice]
+      operationId: getScanAdvice
+      summary: 取得放生與培養建議（FR-04）
+      description: |
+        每次查詢時依目前的辨識結果即時計算，不另外儲存。
+        只有 auto_accepted 與 confirmed 的結果參與計算（BR-06）。
+      responses:
+        '200':
+          description: 放生候選與培養清單，每筆附理由。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Advice'
+              example:
+                scanId: 3f2b8c1e-7a4d-4c55-9b0e-2d7f1a9c6e10
+                totalDecorTypes: 5
+                releaseCandidates:
+                  - detectionId: 11111111-0000-4000-8000-000000000002
+                    order: 2
+                    color: red
+                    decorType: { decorTypeId: D01, name: 咖啡杯, locationCategory: 咖啡廳 }
+                    keptOrder: 1
+                    reason: 咖啡杯·紅色共 3 隻，保留最先出現的 order 1。
+                  - detectionId: 11111111-0000-4000-8000-000000000003
+                    order: 3
+                    color: red
+                    decorType: { decorTypeId: D01, name: 咖啡杯, locationCategory: 咖啡廳 }
+                    keptOrder: 1
+                    reason: 咖啡杯·紅色共 3 隻，保留最先出現的 order 1。
+                feedPriority:
+                  - rank: 1
+                    detectionId: 11111111-0000-4000-8000-000000000005
+                    order: 5
+                    color: red
+                    missingDecorCount: 4
+                    reason: 紅色還缺 4 種飾品。
+                  - rank: 2
+                    detectionId: 11111111-0000-4000-8000-000000000006
+                    order: 6
+                    color: blue
+                    missingDecorCount: 4
+                    reason: 藍色還缺 4 種飾品（與紅色同數，order 較小者在前）。
+                  - rank: 3
+                    detectionId: 11111111-0000-4000-8000-000000000008
+                    order: 8
+                    color: yellow
+                    missingDecorCount: 3
+                    reason: 黃色還缺 3 種飾品。
+        '404':
+          $ref: '#/components/responses/ScanNotFound'
+        '409':
+          description: 掃描還在處理、已失敗，或仍有待確認的結果（BR-05）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                pendingDetections:
+                  value:
+                    code: PENDING_DETECTIONS
+                    message: 還有 1 筆辨識結果待確認，請先確認後再取得建議。
+                    details:
+                      - field: pendingCount
+                        issue: '1'
+                scanNotReady:
+                  value:
+                    code: SCAN_NOT_READY
+                    message: 掃描還在辨識中，請稍後再試。
+                    details:
+                      - field: status
+                        issue: processing
+
+components:
+  parameters:
+    ScanId:
+      name: scanId
+      in: path
+      required: true
+      description: 掃描編號。
+      schema:
+        type: string
+        format: uuid
+    DetectionId:
+      name: detectionId
+      in: path
+      required: true
+      description: 辨識結果編號。
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    PikminColor:
+      type: string
+      description: 皮克敏顏色。
+      enum: [red, yellow, blue, purple, white, rock, winged, ice]
+
+    ScanStatus:
+      type: string
+      description: |
+        processing：辨識中；needs_review：辨識完成但有 pending 結果；
+        completed：沒有 pending 結果，可取得建議；failed：辨識失敗（BR-11）。
+      enum: [processing, needs_review, completed, failed]
+
+    ReviewStatus:
+      type: string
+      description: |
+        auto_accepted：信心值 ≥ 0.90 自動採用；pending：信心值 < 0.90 待確認（BR-03）；
+        confirmed：玩家點「對」；rejected：玩家點「不對」。
+      enum: [auto_accepted, pending, confirmed, rejected]
+
+    DecorType:
+      type: object
+      description: 系統內建的飾品種類（唯讀參考資料）。
+      required: [decorTypeId, name, locationCategory]
+      properties:
+        decorTypeId:
+          type: string
+          pattern: '^D[0-9]{2}$'
+          examples: [D01]
+        name:
+          type: string
+          examples: [咖啡杯]
+        locationCategory:
+          type: string
+          description: 取得這種飾品的地點類別。
+          examples: [咖啡廳]
+
+    CreateScanRequest:
+      type: object
+      required: [screenshots]
+      properties:
+        screenshots:
+          type: array
+          description: 皮克敏清單截圖，依捲動順序上傳（BR-02）。
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+            contentMediaType: application/octet-stream
+            description: PNG 或 JPEG，不超過 5 MB。
+
+    Scan:
+      type: object
+      required: [scanId, status, screenshotCount, pendingCount, createdAt]
+      properties:
+        scanId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/ScanStatus'
+        screenshotCount:
+          type: integer
+          minimum: 1
+          maximum: 20
+        pendingCount:
+          type: integer
+          minimum: 0
+          description: 仍為 pending 的辨識結果數量。
+        createdAt:
+          type: string
+          format: date-time
+
+    ScanDetail:
+      allOf:
+        - $ref: '#/components/schemas/Scan'
+        - type: object
+          required: [detections]
+          properties:
+            detections:
+              type: array
+              description: 依 order 由小到大排序；processing 或 failed 時為空陣列。
+              items:
+                $ref: '#/components/schemas/Detection'
+
+    Detection:
+      type: object
+      description: 辨識出的一隻皮克敏。
+      required: [detectionId, order, color, decorType, confidence, reviewStatus]
+      properties:
+        detectionId:
+          type: string
+          format: uuid
+        order:
+          type: integer
+          minimum: 1
+          description: 在遊戲清單中出現的先後順序（BR-07）。
+        color:
+          $ref: '#/components/schemas/PikminColor'
+        decorType:
+          description: 身上的飾品；沒有飾品時為 null。
+          oneOf:
+            - $ref: '#/components/schemas/DecorType'
+            - type: 'null'
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: 辨識信心值。
+        reviewStatus:
+          $ref: '#/components/schemas/ReviewStatus'
+
+    ReviewDetectionRequest:
+      type: object
+      required: [reviewStatus]
+      additionalProperties: false
+      properties:
+        reviewStatus:
+          type: string
+          description: 玩家的確認結果，只能是 confirmed 或 rejected（BR-04）。
+          enum: [confirmed, rejected]
+
+    Advice:
+      type: object
+      required: [scanId, totalDecorTypes, releaseCandidates, feedPriority]
+      properties:
+        scanId:
+          type: string
+          format: uuid
+        totalDecorTypes:
+          type: integer
+          minimum: 1
+          description: 系統內建的飾品種類總數，用來計算 missingDecorCount。
+        releaseCandidates:
+          type: array
+          description: 放生候選，依 order 排序（BR-08、BR-09）。
+          items:
+            $ref: '#/components/schemas/ReleaseCandidate'
+        feedPriority:
+          type: array
+          description: 優先培養清單，依 rank 排序（BR-10）。
+          items:
+            $ref: '#/components/schemas/FeedPriorityItem'
+
+    ReleaseCandidate:
+      type: object
+      required: [detectionId, order, color, decorType, keptOrder, reason]
+      properties:
+        detectionId:
+          type: string
+          format: uuid
+        order:
+          type: integer
+          minimum: 1
+        color:
+          $ref: '#/components/schemas/PikminColor'
+        decorType:
+          $ref: '#/components/schemas/DecorType'
+        keptOrder:
+          type: integer
+          minimum: 1
+          description: 同一收集鍵中被保留的那隻的 order。
+        reason:
+          type: string
+
+    FeedPriorityItem:
+      type: object
+      required: [rank, detectionId, order, color, missingDecorCount, reason]
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+        detectionId:
+          type: string
+          format: uuid
+        order:
+          type: integer
+          minimum: 1
+        color:
+          $ref: '#/components/schemas/PikminColor'
+        missingDecorCount:
+          type: integer
+          minimum: 0
+          description: 這個顏色尚未收集的飾品種類數。
+        reason:
+          type: string
+
+    Error:
+      type: object
+      required: [code, message, details]
+      properties:
+        code:
+          type: string
+          enum:
+            - INVALID_SCREENSHOT_COUNT
+            - SCREENSHOT_TOO_LARGE
+            - UNSUPPORTED_SCREENSHOT_TYPE
+            - INVALID_REVIEW_STATUS
+            - SCAN_NOT_FOUND
+            - DETECTION_NOT_FOUND
+            - DETECTION_ALREADY_REVIEWED
+            - SCAN_NOT_READY
+            - PENDING_DETECTIONS
+        message:
+          type: string
+          description: 給玩家看的說明，包含如何修正。
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+
+    ErrorDetail:
+      type: object
+      required: [field, issue]
+      properties:
+        field:
+          type: string
+        issue:
+          type: string
+
+  responses:
+    InvalidScreenshotCount:
+      description: 沒有附截圖，或超過 20 張（BR-02）。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INVALID_SCREENSHOT_COUNT
+            message: 一次掃描需要 1–20 張截圖，你上傳了 23 張。
+            details:
+              - field: screenshots
+                issue: '23'
+    ScreenshotTooLarge:
+      description: 有截圖超過 5 MB（BR-02）。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: SCREENSHOT_TOO_LARGE
+            message: 第 3 張截圖超過 5 MB，請重新截圖或壓縮後再上傳。
+            details:
+              - field: screenshots[2]
+                issue: 7.4 MB
+    UnsupportedScreenshotType:
+      description: 有檔案不是 PNG 或 JPEG（BR-02）。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: UNSUPPORTED_SCREENSHOT_TYPE
+            message: 第 2 個檔案是 PDF，只接受 PNG 或 JPEG 截圖。
+            details:
+              - field: screenshots[1]
+                issue: application/pdf
+    InvalidReviewStatus:
+      description: reviewStatus 不是 confirmed 或 rejected。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INVALID_REVIEW_STATUS
+            message: reviewStatus 只能是 confirmed 或 rejected。
+            details:
+              - field: reviewStatus
+                issue: maybe
+    ScanNotFound:
+      description: 掃描不存在。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: SCAN_NOT_FOUND
+            message: 找不到這次掃描。
+            details: []
